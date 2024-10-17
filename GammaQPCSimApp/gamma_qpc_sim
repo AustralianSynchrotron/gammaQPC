@@ -1,0 +1,158 @@
+#!/usr/bin/env python
+#
+# $File: //ASP/tec/vac/mks937b/trunk/MKS937BSimApp/mks937b_sim $
+# $Revision: #2 $
+# $DateTime: 2023/08/04 16:43:57 $
+# Last checked in by: $Author: starritt $
+#
+
+import simple_tcp_server
+import sys
+import time
+import threading
+import enum
+
+
+version = "1.1.1"
+
+red = "\033[31;1m"
+green = "\033[32;1m"
+yellow = "\033[33;1m"
+reset = "\033[00m"
+
+device_addr = None
+prefix = "@000ACK"
+suffix = ";FF"
+
+
+# -----------------------------------------------------------------------------
+#
+def get_request(connection):
+    """ Generator function to yield command until the connection is closed.
+        The yield value has the prefix and suffx striped off
+    """
+    while not simple_tcp_server.shutdown_has_been_requested():
+
+        # Read the data
+        #
+        data = connection.recv(16384)
+        if len(data) == 0:
+            # end of input
+            #
+            print(f"{yellow}end of input{reset}")
+            return
+
+        try:
+            request = data.decode("utf-8")
+        except UnicodeDecodeError:
+            print(f"{yellow}UnicodeDecodeError:{reset}", data)
+            return   # or continue
+
+        # We assume that all received data at least breaks on a \n char
+        # So we don't need to buffer part lines.
+        #
+        request = request.strip()
+        if request.startswith(prefix) and request.endswith(suffix):
+            print(f"{red}<<<{reset} {request}")
+            yield (request[4:-3])
+        else:
+            print(f"{yellow}bad prefix/suffix:{reset} {request}")
+
+
+# -----------------------------------------------------------------------------
+#
+def put_reply(connection, item, okay=True):
+    """ Adds prefix and suffix
+    """
+    status = "ACK" if okay else "NAK"
+
+    reply = f"{prefix}{status}{item}{suffix}"
+    connection.sendall(reply.encode("utf-8"))
+    print(f"{green}>>>{reset} {reply}")
+
+
+# -----------------------------------------------------------------------------
+#
+def pressure(p):
+    """ Determines the pressure the gauge p, p in rannge 1 .. 6
+    """
+    if p == 4:
+        return "ATM    "
+    if p == 5:
+        return "NOGAUGE"
+    if p == 6:
+        return "LO<E-03"
+
+    v = (5 + p / 10.0) * 1.0e-9
+    return f"{v:.2e}"
+
+
+# -----------------------------------------------------------------------------
+#
+def mks937b_simulator(connection):
+    """ MKS937B simulator.
+    """
+
+    relay_data = (2.1e-6, 3.1e-7,
+                  2.2e-6, 3.2e-7,
+                  2.3e-6, 3.3e-7,
+                  2.4e-6, 3.4e-7,
+                  2.5e-6, 3.5e-7,
+                  2.6e-6, 3.6e-7)
+
+    print(f"{yellow}MKS937B simulator starting, version {version}{reset}")
+    print()
+
+    for command in get_request(connection):
+        try:
+            time.sleep(0.01)    # Cater for 10 mSec turn-around time
+
+            if command == "PRZ?":
+                prz = pressure(1) + " " +  \
+                    pressure(2) + " " + \
+                    pressure(3) + " " + \
+                    pressure(4) + " " + \
+                    pressure(5) + " " + \
+                    pressure(6)
+
+                put_reply(connection, prz)
+
+            elif command == "PR1?":
+                put_reply(connection, pressure(1))
+
+            else:
+                put_reply(connection, "", False)
+
+        except BaseException as e:
+            print(f"exception {e}")
+            put_reply(connection, "", False)
+
+    # end of input
+
+    print("simulation complete")
+
+
+# -----------------------------------------------------------------------------
+#
+def run():
+    global device_addr
+    global prefix
+
+    device_addr = 5
+    port = 4001
+
+    if len(sys.argv) >= 2:
+        port = int(sys.argv[1])
+
+        if len(sys.argv) >= 3:
+            device_addr = int(sys.argv[2])
+
+    prefix = f"@{device_addr:03}"
+
+    simple_tcp_server.run(mks937b_simulator, port=port)
+
+
+if __name__ == "__main__":
+    run()
+
+# end

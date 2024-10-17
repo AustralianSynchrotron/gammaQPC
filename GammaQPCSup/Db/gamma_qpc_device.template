@@ -1,0 +1,87 @@
+# $File: //ASP/tec/vac/gammaQPC/trunk/GammaQPCSup/Db/gamma_qpc_device.template $
+# $Revision: #6 $
+# $DateTime: 2023/11/10 16:14:01 $
+# last checked in by: $Author: starritt $
+#
+# Description:
+# Gamma QPC Ion Pump Device general purpose template file.
+#
+# Template substitution parameters:
+#
+# DEVICE - the device name, e.g. SR06RF01IPC01
+# DESC   - the device channel description
+# PORT   - Asyn port name
+#
+# Copyright (c) 2018-2023  Australian Synchrotron
+#
+# This library is free software; you can redistribute it and/or
+# modify it under the terms of the GNU Lesser General Public
+# Licence as published by the Free Software Foundation; either
+# version 2.1 of the Licence, or (at your option) any later version.
+#
+# This library is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+# Lesser General Public Licence for more details.
+#
+# You should have received a copy of the GNU Lesser General Public
+# Licence along with this library; if not, write to the Free Software
+# Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+#
+# Contact details:
+# andrew.starritt@synchrotron.org.au
+# 800 Blackburn Road, Clayton, Victoria 3168, Australia.
+#
+
+record (stringin, "$(DEVICE):NAME") {
+    field (DESC, "Ion Pump Controller name")
+    field (SCAN, "Passive")
+    field (PINI, "YES")
+    field (VAL,  "$(DESC)")
+}
+
+record (stringin, "$(DEVICE):DRIVER_VERSION") {
+    field (DESC, "Gamma QPC device driver version")
+    field (SCAN, "Passive")
+    field (PINI, "YES")
+    field (DTYP, "asynOctetRead")
+    field (INP,  "@asyn($(PORT), 0) DRIVER_VERSION")
+}
+
+record (stringin, "$(DEVICE):MODEL") {
+    field (DESC, "Ion Pump Model Name")
+    field (SCAN, "I/O Intr")
+    field (DTYP, "asynOctetRead")
+    field (INP,  "@asyn($(PORT), 0, 1.0) MODEL")
+}
+
+record (stringin, "$(DEVICE):FW_VERSION") {
+    field (DESC, "Ion Pump Firmware Version")
+    field (SCAN, "I/O Intr")
+    field (DTYP, "asynOctetRead")
+    field (INP,  "@asyn($(PORT), 0, 1.0) FWVERSION")
+}
+
+record (longin, "$(DEVICE):SUSPEND_IO_COUNTER") {
+    field (DESC, "Suspended I/O counter")
+    field (SCAN, "I/O Intr")
+    field (DTYP, "asynInt32")
+    field (INP,  "@asyn($(PORT), 0, 1.0) SUSPEND")
+    field (ADEL, "1")
+    field (MDEL, "0")
+    field (LOPR, "0")
+    field (HOPR, "100")
+}
+
+record (longin, "$(DEVICE):CYCLE_COUNTER") {
+    field (DESC, "Internal driver counter")
+    field (SCAN, "I/O Intr")
+    field (DTYP, "asynInt32")
+    field (INP,  "@asyn($(PORT), 0, 1.0) COUNTER")
+    field (ADEL, "1")
+    field (MDEL, "0")
+    field (LOPR, "0")
+    field (HOPR, "100")
+}
+
+# end

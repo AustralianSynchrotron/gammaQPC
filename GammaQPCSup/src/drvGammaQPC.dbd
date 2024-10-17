@@ -1,0 +1,9 @@
+# $File: //ASP/tec/vac/gammaQPC/trunk/GammaQPCSup/src/drvGammaQPC.dbd $
+# $Revision: #1 $
+# $DateTime: 2018/07/12 16:29:57 $
+# Last checked in by: $Author: starritt $
+#
+
+registrar (GammaQPCStartup)
+
+# end

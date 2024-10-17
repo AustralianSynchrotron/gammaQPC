@@ -1,0 +1,98 @@
+# $File: //ASP/tec/vac/gammaQPC/trunk/GammaQPCSup/Db/gamma_qpc_channel_auto_start.template $
+# $Revision: #9 $
+# $DateTime: 2023/10/10 16:12:13 $
+# last checked in by: $Author: starritt $
+#
+# Description:
+# Gamma QPC Ion Pump auto start template file.
+# This template include the general purpose template. See note below (~line 42).
+#
+# Template substitution parameters:
+#
+# DEVICE - the device name, e.g. SR06RF01IP01
+# DESC   - the device channel description
+# PORT   - Asyn port name
+# ADDR   - Channel address, e.g. 1 to 4
+# GAUGE  - the associated MKS937B CCG gauge reference, e.g. BR01CCG02
+#          Techically this can be anything provides $(GAUGE):RELAY_1_SP_MONITOR
+#          and provides a suitable trip cleared threshold set point value.
+#
+# Copyright (c) 2018-2023  Australian Synchrotron
+#
+# This library is free software; you can redistribute it and/or
+# modify it under the terms of the GNU Lesser General Public
+# Licence as published by the Free Software Foundation; either
+# version 2.1 of the Licence, or (at your option) any later version.
+#
+# This library is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+# Lesser General Public Licence for more details.
+#
+# You should have received a copy of the GNU Lesser General Public
+# Licence along with this library; if not, write to the Free Software
+# Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+#
+# Contact details:
+# andrew.starritt@synchrotron.org.au
+# 800 Blackburn Road, Clayton, Victoria 3168, Australia.
+#
+
+
+# Note: This assume that the gamma_qpc_channel_auto_start.template is loaded
+# in the context of the appropiate top directory.
+# Foer the easy build you get that for free.
+# For the bndle build, this will reqiuire (without the backslash)
+#
+#    cd  \${GAMMAQPC}
+#
+# before loading the this template file.
+#
+include "db/gamma_qpc_channel.template"
+
+
+########################################################################
+# Auto start records.
+# The calculation has been split into two, mainly because of the 39
+# character length limitation of access to the CALC field via Channel
+# Access.
+#
+record (calc, "$(DEVICE):AUTO_START_A") {
+    field (DESC, "Ion Pump Enable")
+    field (SCAN, "1 second")
+    field (PREC, "2")
+    field (INPA, "$(GAUGE):PRESSURE_MONITOR")
+    field (INPB, "$(GAUGE):PRESSURE_MONITOR.SEVR")
+    field (INPC, "$(GAUGE):RELAY_1_SP_MONITOR")
+    field (INPD, "$(GAUGE):RELAY_1_SP_MONITOR.SEVR")
+    field (INPE, "0.8")
+    field (CALC, "(B#3) && (D#3) && (A<C*E) ? 1 : 0")
+
+    # Links
+    #
+    field (FLNK, "$(DEVICE):AUTO_START_B")
+}
+
+record (calcout, "$(DEVICE):AUTO_START_B") {
+    field (DESC, "Ion Pump Start")
+    field (SCAN, "Passive")
+    field (INPA, "$(DEVICE):STATUS")
+    field (INPB, "$(DEVICE):STATUS.SEVR")
+    field (INPC, "$(DEVICE):AUTO_START_A")
+    field (INPD, "$(DEVICE):AUTO_START_A.SEVR")
+
+    # NOTE: We must check for ERROR(6) state, as opposed to STANDBY(2) state,
+    # as this is the state the ion pump controller reports post Interlock.
+    # Also this now allows the controller to be manually put into the
+    # standby state ... and stay in that state.
+    #
+    field (CALC, "(B#3)&&(D#3)&&(A=6)&&(C=1)?1:0")
+    field (OOPT, "Transition To Non-zero")
+    field (DOPT, "Use CALC")
+
+    # Note the CA qualifier - it is needed.
+    #
+    field (OUT,  "$(DEVICE):START_CMD CA")
+}
+
+# end

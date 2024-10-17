@@ -1,0 +1,229 @@
+# $File: //ASP/tec/vac/gammaQPC/trunk/GammaQPCSup/Db/gamma_qpc_channel.template $
+# $Revision: #11 $
+# $DateTime: 2023/10/10 16:12:13 $
+# last checked in by: $Author: starritt $
+#
+# Description:
+# Gamma QPC Ion Pump general purpose template file.
+# If ion pump auto start functionality is required, please use the
+# gamma_qpc_channel_auto_start.template. It is essentially identical
+# to this template, but with the addition of an auto start capability.
+#
+# Template substitution parameters:
+#
+# DEVICE - the device name, e.g. SR06RF01IP01
+# DESC   - the device channel description
+# PORT   - Asyn port name
+# ADDR   - Channel address, e.g. 1 to 4
+# SCAN   - obsolete
+#
+# Copyright (c) 2018-2023  Australian Synchrotron
+#
+# This library is free software; you can redistribute it and/or
+# modify it under the terms of the GNU Lesser General Public
+# Licence as published by the Free Software Foundation; either
+# version 2.1 of the Licence, or (at your option) any later version.
+#
+# This library is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+# Lesser General Public Licence for more details.
+#
+# You should have received a copy of the GNU Lesser General Public
+# Licence along with this library; if not, write to the Free Software
+# Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+#
+# Contact details:
+# andrew.starritt@synchrotron.org.au
+# 800 Blackburn Road, Clayton, Victoria 3168, Australia.
+#
+
+record (stringin, "$(DEVICE):NAME") {
+    field (DESC, "Ion Pump name")
+    field (SCAN, "Passive")
+    field (PINI, "YES")
+    field (VAL,  "$(DESC)")
+}
+
+# Note: At least one record needs to iteract with the driver to declare the
+# channel in use. As the asynDriver interrogates START_CMD at initialisation,
+# nothing else is required.
+#
+# Turn ion pump on
+#
+record (bo, "$(DEVICE):START_CMD") {
+    field (DESC, "Ion Pump Start Cmd")
+    field (SCAN, "Passive")
+    field (DTYP, "asynUInt32Digital")
+    field (OUT,  "@asynMask($(PORT) $(ADDR) 1 1.0) PUMPON")
+    field (ZNAM, "No action")
+    field (ONAM, "Turn On")
+    field (ZSV,  "NO_ALARM")
+    field (OSV,  "MINOR")
+    field (HIGH, "0.8")
+}
+
+record (mbbi, "$(DEVICE):STATUS") {
+    field (DESC, "Ion Pump Status")
+    field (SCAN, "I/O Intr")
+    field (DTYP, "asynUInt32Digital")
+    field (INP,  "@asynMask($(PORT) $(ADDR) 15 1.0) STATUS")
+
+    # Conversions and alarm severities
+    #
+    field (SHFT, "0")
+
+    field (ZRVL, "0")
+    field (ZRST, "Unknown")
+    field (ZRSV, "MAJOR")
+
+    field (ONVL, "1")
+    field (ONST, "Waiting")
+    field (ONSV, "MINOR")
+
+    field (TWVL, "2")
+    field (TWST, "Standby")
+    field (TWSV, "MINOR")
+
+    field (THVL, "3")
+    field (THST, "Safe")
+    field (THSV, "MINOR")
+
+    field (FRVL, "4")
+    field (FRST, "Running")
+    field (FRSV, "NO_ALARM")
+
+    field (FVVL, "5")
+    field (FVST, "Cool Down")
+    field (FVSV, "MINOR")
+
+    field (SXVL, "6")
+    field (SXST, "Error")
+    field (SXSV, "MAJOR")
+
+    field (SVVL, "7")
+    field (SVST, "Interlock")
+    field (SVSV, "MAJOR")
+
+    field (EIVL, "8")
+    field (EIST, "Shutdown")
+    field (EISV, "MAJOR")
+
+    field (NIVL, "9")
+    field (NIST, "Calibration")
+    field (NISV, "MINOR")
+
+    field (UNSV, "INVALID")
+}
+
+record (ai, "$(DEVICE):PRESSURE_MONITOR") {
+    field (DESC, "Ion Pump Pressure")
+    field (SCAN, "I/O Intr")
+    field (DTYP, "asynFloat64")
+    field (INP,  "@asyn($(PORT) $(ADDR) 1.0) PRESSURE")
+    field (EGU,  "mbar")
+    field (PREC, "1")
+    field (ADEL, "1.0e-10")
+    field (MDEL, "1.0e-12")
+    field (HOPR, "1.0e-4")
+    field (LOPR, "1.0e-12")
+
+    # Thresholds and alarm severities
+    #
+    field (LOLO, "1.4e-11")
+    field (LOW,  "1.4e-11")
+    field (HIGH, "1.0e-7")
+    field (HIHI, "1.0e-6")
+
+    field (LLSV, "MAJOR")
+    field (LSV,  "MINOR")
+    field (HSV,  "MINOR")
+    field (HHSV, "MAJOR")
+
+    # Link
+    #
+    field (FLNK, "$(DEVICE):PRESSURE_MONITOR_CALC_ADEL")
+}
+
+# Because of the nature of the pressure scale, we need a dynamic ADEL value.
+#
+record (calcout, "$(DEVICE):PRESSURE_MONITOR_CALC_ADEL") {
+    field (DESC, "Calc sensible ADEL value")
+    field (SCAN, "Passive")
+    field (INPA, "$(DEVICE):PRESSURE_MONITOR")
+    field (INPB, "0.01")                 # 1%
+    field (INPC, "1.0e-15")              # Min
+    field (CALC, "MAX(A*B,C)")
+    field (ADEL, "1.0e-6")
+    field (DOPT, "Use CALC")
+    field (OOPT, "Every Time")
+    field (OUT,  "$(DEVICE):PRESSURE_MONITOR.ADEL")
+
+    # Link
+    #
+    field (FLNK, "$(DEVICE):INPUT_COUNTER")
+}
+
+record (calc, "$(DEVICE):INPUT_COUNTER") {
+    field (DESC, "Diagnostic")
+    field (SCAN, "Passive")
+    field (INPA, "$(DEVICE):INPUT_COUNTER")
+    field (INPB, "100")
+    field (CALC, "(A+1)%B")
+    field (LOPR, "0")
+    field (HOPR, "100")
+}
+
+record (ai, "$(DEVICE):CURRENT_MONITOR") {
+    field (DESC, "Ion Pump Current")
+    field (SCAN, "I/O Intr")
+    field (DTYP, "asynFloat64")
+    field (INP,  "@asyn($(PORT) $(ADDR) 1.0) CURRENT")
+    field (EGU,  "uA")
+    field (PREC, "3")
+    field (ADEL, "1.0")
+    field (MDEL, "0.001")
+    field (LOPR, "0.0")
+    field (HOPR, "400.0")
+
+    # Thresholds and alarm severities
+    #
+    field (LOLO, "0.0")
+    field (LOW,  "0.0")
+    field (HIGH, "350.0")
+    field (HIHI, "400.0")
+
+    field (LLSV, "MAJOR")
+    field (LSV,  "MINOR")
+    field (HSV,  "MINOR")
+    field (HHSV, "MAJOR")
+}
+
+# Typical values is +7.100 kV
+#
+record (ai, "$(DEVICE):VOLTAGE_MONITOR") {
+    field (DESC, "Ion Pump Voltage")
+    field (SCAN, "I/O Intr")
+    field (DTYP, "asynFloat64")
+    field (INP,  "@asyn($(PORT)  $(ADDR) 1.0) VOLTAGE")
+    field (EGU,  "kV")
+    field (PREC, "3")
+    field (ADEL, "0.02")
+    field (MDEL, "0.001")
+    field (LOPR, "0.0")
+    field (HOPR, "8.0")
+
+    # Thresholds and alarm severities
+    #
+    field (LOLO, "3.0")
+    field (LOW,  "3.5")
+    field (HIGH, "7.5")
+    field (HIHI, "8.0")
+
+    field (LLSV, "MAJOR")
+    field (LSV,  "MINOR")
+    field (HSV,  "MINOR")
+    field (HHSV, "MAJOR")
+}
+
+# end

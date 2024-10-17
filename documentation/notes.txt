@@ -1,0 +1,4 @@
+
+Even when using ethernet (port 23) interface, the serial settings must be set
+to "Serial Protocol Gamma".
+
