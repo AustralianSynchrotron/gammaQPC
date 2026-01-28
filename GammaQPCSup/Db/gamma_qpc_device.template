@@ -1,7 +1,6 @@
-# $File: //ASP/tec/vac/gammaQPC/trunk/GammaQPCSup/Db/gamma_qpc_device.template $
-# $Revision: #6 $
-# $DateTime: 2023/11/10 16:14:01 $
-# last checked in by: $Author: starritt $
+# File: GammaQPCSup/Db/gamma_qpc_device.template
+# DateTime: Wed Jan 28 11:13:17 2026
+# last checked in by: starritt
 #
 # Description:
 # Gamma QPC Ion Pump Device general purpose template file.

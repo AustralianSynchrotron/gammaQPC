@@ -7,4 +7,7 @@ lib/
 ui/
 envPaths
 *.user
-
+_creator
+creator.d/
+*~
+*.kate-swp

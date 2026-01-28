@@ -1,7 +1,6 @@
-# $File: //ASP/tec/vac/gammaQPC/trunk/GammaQPCSup/Db/gamma_qpc_channel.template $
-# $Revision: #11 $
-# $DateTime: 2023/10/10 16:12:13 $
-# last checked in by: $Author: starritt $
+# File: GammaQPCSup/Db/gamma_qpc_channel.template
+# DateTime: Wed Jan 28 11:13:17 2026
+# last checked in by: starritt
 #
 # Description:
 # Gamma QPC Ion Pump general purpose template file.
@@ -17,7 +16,7 @@
 # ADDR   - Channel address, e.g. 1 to 4
 # SCAN   - obsolete
 #
-# Copyright (c) 2018-2023  Australian Synchrotron
+# Copyright (c) 2018-2025  Australian Synchrotron
 #
 # This library is free software; you can redistribute it and/or
 # modify it under the terms of the GNU Lesser General Public
@@ -61,6 +60,58 @@ record (bo, "$(DEVICE):START_CMD") {
     field (ZSV,  "NO_ALARM")
     field (OSV,  "MINOR")
     field (HIGH, "0.8")
+}
+
+# Turn ion pump off
+#
+record (bo, "$(DEVICE):STOP_CMD") {
+    field (DESC, "Ion Pump Stop Cmd")
+    field (SCAN, "Passive")
+    field (DTYP, "asynUInt32Digital")
+    field (OUT,  "@asynMask($(PORT) $(ADDR) 1 1.0) PUMPOFF")
+    field (ZNAM, "No action")
+    field (ONAM, "Turn Off")
+    field (ZSV,  "NO_ALARM")
+    field (OSV,  "MINOR")
+    field (HIGH, "0.8")
+}
+
+# Turn auto re-start on/off - control
+#
+record (bo, "$(DEVICE):AUTO_RESTART_CMD") {
+    field (DESC, "Ion Pump Auto Restart")
+    field (SCAN, "Passive")
+    field (DTYP, "asynUInt32Digital")
+    field (OUT,  "@asynMask($(PORT) $(ADDR) 1 1.0) SETAUTORS")
+    field (ZNAM, "Auto Restart Off")
+    field (ONAM, "Auto Restart On")
+    field (ZSV,  "NO_ALARM")
+    field (OSV,  "NO_ALARM")
+}
+
+# Auto re-start status
+#
+record (mbbi, "$(DEVICE):AUTO_RESTART_STATUS") {
+    field (DESC, "Ion Pump Auto Restart")
+    field (SCAN, "1 second")
+    field (DTYP, "asynUInt32Digital")
+    field (INP,  "@asynMask($(PORT) $(ADDR) 3 1.0) GETAUTORS")
+
+    # Conversions and alarm severities
+    #
+    field (SHFT, "0")
+
+    field (ZRVL, "0")
+    field (ZRST, "Unknown")
+    field (ZRSV, "MAJOR")
+
+    field (ONVL, "1")
+    field (ONST, "Auto Restart Off")
+    field (ONSV, "NO_ALARM")
+
+    field (TWVL, "2")
+    field (TWST, "Auto Restart On")
+    field (TWSV, "NO_ALARM")
 }
 
 record (mbbi, "$(DEVICE):STATUS") {
@@ -151,7 +202,7 @@ record (calcout, "$(DEVICE):PRESSURE_MONITOR_CALC_ADEL") {
     field (DESC, "Calc sensible ADEL value")
     field (SCAN, "Passive")
     field (INPA, "$(DEVICE):PRESSURE_MONITOR")
-    field (INPB, "0.01")                 # 1%
+    field (INPB, "0.05")                 # 5%
     field (INPC, "1.0e-15")              # Min
     field (CALC, "MAX(A*B,C)")
     field (ADEL, "1.0e-6")

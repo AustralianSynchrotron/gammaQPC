@@ -1,7 +1,6 @@
-# $File: //ASP/tec/vac/gammaQPC/trunk/GammaQPCTestApp/Db/Makefile $
-# $Revision: #1 $
-# $DateTime: 2018/07/12 16:29:57 $
-# Last checked in by: $Author: starritt $
+# File: GammaQPCTestApp/Db/Makefile
+# DateTime: Wed Jan 28 11:13:18 2026
+# Last checked in by: starritt
 #
 
 TOP=../..

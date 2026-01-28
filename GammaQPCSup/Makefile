@@ -1,7 +1,6 @@
-# $File: //ASP/tec/vac/gammaQPC/trunk/GammaQPCSup/Makefile $
-# $Revision: #3 $
-# $DateTime: 2019/10/08 10:55:10 $
-# Last checked in by: $Author: starritt $
+# File: GammaQPCSup/Makefile
+# DateTime: Wed Jan 28 11:13:17 2026
+# Last checked in by: starritt
 #
 
 TOP = ..

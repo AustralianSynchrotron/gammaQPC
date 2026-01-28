@@ -1,13 +1,12 @@
-// $File: //ASP/tec/vac/gammaQPC/trunk/GammaQPCSup/src/drvGammaQPC.h $
-// $Revision: #8 $
-// $DateTime: 2023/11/10 16:14:01 $
-// Last checked in by: $Author: starritt $
+// File: GammaQPCSup/src/drvGammaQPC.h
+// DateTime: Wed Jan 28 11:13:18 2026
+// Last checked in by: starritt
 //
 // Description
 // GammaQPC driver, based on asynPortDriver.
 // This driver supports the 4 channer QPC controllers.
 //
-// Copyright (c) 2017-2023 Australian Synchrotron
+// Copyright (c) 2017-2025 Australian Synchrotron
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Lesser General Public
@@ -51,6 +50,9 @@ public:
       Current,              // current measurement  - channel 1 - 4
       Voltage,              // voltage measurement  - channel 1 - 4
       PumpOn,               // turn ion pump on     - channel 1 - 4
+      PumpOff,              // turn ion pump off    - channel 1 - 4
+      SetAutoRestart,       // set auto restart on/off - channel 1 - 4
+      GetAutoRestart,       // get auto restart status - channel 1 - 4
       NUMBER_QUALIFIERS     // must be last
    };
 
@@ -110,9 +112,14 @@ private:
       asynStatus ioStatus [NUMBER_QUALIFIERS];
       volatile bool channelInUse;
       bool doPumpOn;
+      bool doPumpOff;
+      bool doSetAutoRestartOn;
+      bool doSetAutoRestartOff;
+      bool doGetAutoRestartStatus;
       char model [40];
       char fwVersion [40];
       epicsUInt32 status;
+      epicsUInt32 autoRestartStatus;
       epicsFloat64 pressure;
       epicsFloat64 voltage;
       epicsFloat64 current;
@@ -139,8 +146,10 @@ private:
                   const char* command, const char* response);
    void readModel ();
    void readFwVersion ();
-   void setPumpOn (const int addr);
+   void setPumpOnOff (const Qualifiers qualifier, const int addr);
+   void setAutoRestartOnOff (const int addr, const bool toOn);
    ResponseStatus readStatus (const int addr);
+   ResponseStatus readAutoRestart (const int addr);
    ResponseStatus readFloatValue (const Qualifiers qualifier, const int addr);
 
    void shutdown ();

@@ -1,7 +1,6 @@
-# $File: //ASP/tec/vac/gammaQPC/trunk/GammaQPCSup/Db/gamma_qpc_channel_auto_start.template $
-# $Revision: #9 $
-# $DateTime: 2023/10/10 16:12:13 $
-# last checked in by: $Author: starritt $
+# File: GammaQPCSup/Db/gamma_qpc_channel_auto_start.template
+# DateTime: Wed Jan 28 11:13:17 2026
+# last checked in by: starritt
 #
 # Description:
 # Gamma QPC Ion Pump auto start template file.

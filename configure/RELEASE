@@ -1,3 +1,8 @@
+# File: configure/RELEASE
+# DateTime: Wed Jan 28 11:13:18 2026
+# Last checked in by: starritt
+#
+
 ## configure/RELEASE: Location of external products
 
 # Run "gnumake clean uninstall install" in the application top
@@ -9,17 +14,15 @@
 #INSTALL_LOCATION_APP=<fullpathname>
 
 # Note: Bundle is defined when this module is prebuilt.
-# Leave blank so that module remains compatible with formal build system.
+# Leave blank so that module remains compatible with the easy build system.
 #
 BUNDLE=
-
-# Define path to sequencer if needed
-#SNCSEQ=$(BUNDLE)/epics/seq
 
 # Asyn
 ASYN=$(BUNDLE)/epics/asyn
 
 # EPICS_BASE usually appears last so other apps can preempt definitions
+#
 EPICS_BASE=$(BUNDLE)/epics/base
 
 # end

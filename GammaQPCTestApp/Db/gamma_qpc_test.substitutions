@@ -1,22 +1,23 @@
-# $File: //ASP/tec/vac/gammaQPC/trunk/GammaQPCTestApp/Db/gamma_qpc_test.substitutions $
-# $Revision: #4 $
-# $DateTime: 2023/10/10 16:31:07 $
-# Last checked in by: $Author: starritt $
+# File: GammaQPCTestApp/Db/gamma_qpc_test.substitutions
+# DateTime: Wed Jan 28 11:13:18 2026
+# Last checked in by: starritt
 #
 
 # Test only
 #
-file "db/gamma_qpc_channel_auto_start.template" {
-    pattern { DEVICE,      DESC,          PORT,     ADDR, GAUGE }
-            { "TESTIP01",  "Ion Pump A",  "QPC01",  "1",  "LIN01CCG01" }
-            { "TESTIP02",  "Ion Pump B",  "QPC01",  "2",  "LIN01CCG01" }
-            { "TESTIP03",  "Ion Pump C",  "QPC01",  "3",  "LIN01CCG01" }
-            { "TESTIP04",  "Ion Pump D",  "QPC01",  "4",  "LIN01CCG01" }
-}
-
 file "db/gamma_qpc_device.template" {
     pattern { DEVICE,       DESC,          PORT    }
-            { "TESTIPC01",  "Controller",  "QPC01" }
+            { "TESTIPC01",  "Controller",  "QPC02" }
+            { "TESTIPC02",  "Controller",  "QPC03" }
+}
+
+
+file "db/gamma_qpc_channel.template" {
+    pattern { DEVICE,      DESC,          PORT,     ADDR }
+            { "TESTIP01",  "Ion Pump A",  "QPC02",  "1"  }
+            { "TESTIP02",  "Ion Pump B",  "QPC02",  "2"  }
+            { "TESTIP03",  "Ion Pump C",  "QPC03",  "3"  }
+            { "TESTIP04",  "Ion Pump D",  "QPC03",  "4"  }
 }
 
 # end

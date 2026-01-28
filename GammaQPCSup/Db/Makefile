@@ -1,7 +1,6 @@
-# $File: //ASP/tec/vac/gammaQPC/trunk/GammaQPCSup/Db/Makefile $
-# $Revision: #3 $
-# $DateTime: 2018/08/02 16:02:43 $
-# Last checked in by: $Author: starritt $
+# File: GammaQPCSup/Db/Makefile
+# DateTime: Wed Jan 28 11:13:17 2026
+# Last checked in by: starritt
 #
 TOP=../..
 include $(TOP)/configure/CONFIG

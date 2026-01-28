@@ -1,12 +1,11 @@
-// $File: //ASP/tec/vac/gammaQPC/trunk/GammaQPCSup/src/drvGammaQPC.cpp $
-// $Revision: #18 $
-// $DateTime: 2024/07/30 09:16:50 $
-// Last checked in by: $Author: starritt $
+// File: GammaQPCSup/src/drvGammaQPC.cpp
+// DateTime: Wed Jan 28 11:13:18 2026
+// Last checked in by: starritt
 //
 // Description
 // GammaQPC driver, based on asynPortDriver.
 //
-// Copyright (c) 2017-2024 Australian Synchrotron
+// Copyright (c) 2017-2025 Australian Synchrotron
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Lesser General Public
@@ -58,11 +57,11 @@
 //
 #define ARRAY_LENGTH(xx)   ((int) (sizeof (xx) /sizeof (xx [0])))
 
-#define OBJECT_CHECK        0xAC00FA49F843686F
+#define OBJECT_CHECK       0xAC00FA49F843686F
 
 //==============================================================================
 //
-static const char* driver_version = "2.1.4";
+static const char* driver_version = "2.4.1";
 
 
 // MUST be consistent with enum Qualifiers type out of DriverGammaQPC (in drvGammaQPC.h)
@@ -79,16 +78,19 @@ struct QualifierDefinitions {
 // method for details (approx line 1078).
 //
 static const QualifierDefinitions qualifierList [DriverGammaQPC::NUMBER_QUALIFIERS] = {
-   {asynParamOctet,           "DRIVER_VERSION",   "",        ""            }, // Version
-   {asynParamInt32,           "COUNTER",          "",        ""            }, // Counter
-   {asynParamInt32,           "SUSPEND",          "",        ""            }, // Suspend
-   {asynParamOctet,           "MODEL",            "01",      "%s"          }, // Model
-   {asynParamOctet,           "FWVERSION",        "02",      "%s"          }, // FWVersion
-   {asynParamUInt32Digital,   "STATUS",           "0D %02d", "%s %d"       }, // Status
-   {asynParamFloat64,         "PRESSURE",         "0B %02d", "%le MBAR %d" }, // Pressure
-   {asynParamFloat64,         "CURRENT",          "0A %02d", "%le AMPS %d" }, // Current
-   {asynParamFloat64,         "VOLTAGE",          "0C %02d", "%le %d"      }, // Voltage
-   {asynParamFloat64,         "PUMPON",           "37 %02d", "%s"          }  // PumpOn
+   {asynParamOctet,           "DRIVER_VERSION",   "",            ""            }, // Version
+   {asynParamInt32,           "COUNTER",          "",            ""            }, // Counter
+   {asynParamInt32,           "SUSPEND",          "",            ""            }, // Suspend
+   {asynParamOctet,           "MODEL",            "01",          "%s"          }, // Model
+   {asynParamOctet,           "FWVERSION",        "02",          "%s"          }, // FWVersion
+   {asynParamUInt32Digital,   "STATUS",           "0D %02d",     "%s %d"       }, // Status
+   {asynParamFloat64,         "PRESSURE",         "0B %02d",     "%le MBAR %d" }, // Pressure
+   {asynParamFloat64,         "CURRENT",          "0A %02d",     "%le AMPS %d" }, // Current
+   {asynParamFloat64,         "VOLTAGE",          "0C %02d",     "%le %d"      }, // Voltage
+   {asynParamUInt32Digital,   "PUMPON",           "37 %02d",     "%s"          }, // PumpOn
+   {asynParamUInt32Digital,   "PUMPOFF",          "38 %02d",     "%s"          }, // PumpOff
+   {asynParamUInt32Digital,   "SETAUTORS",        "33 %02d, %c", "%s"          }, // Set AutoRestart
+   {asynParamUInt32Digital,   "GETAUTORS",        "34 %02d",     "%s %s"       }  // Get AutoRestart
 };
 
 // Supported interrupts (future enhancement).
@@ -119,6 +121,13 @@ static const char* channelStatusList[] = {
    "INTERLOCK",      // 7  - interlock
    "SHUT",           // 8  - shutdown
    "CALIBRATION",    // 9  - calibration
+   NULL              // end of list
+};
+
+static const char* autoRestartStatusList[] = {
+   "",               // 0  - place holder value - used for Unknown
+   "NO",             // 1  - auto restart off
+   "YES",            // 2  - auto restart on
    NULL              // end of list
 };
 
@@ -170,11 +179,29 @@ DriverGammaQPC::DriverGammaQPC (const char* portNameIn,
    // This is set true if and only if we reach on of constructor.
    //
    this->readyToGo = false;
-   for (int c = 0; c <= NumberChannels; c++) {
-      this->deviceData [c].channelInUse = false;
-      this->deviceData [c].doPumpOn = false;
-      for (int j = 0; j < ARRAY_LENGTH (this->deviceData [c].ioStatus); j++) {
-         this->deviceData [c].ioStatus[j] = asynError;
+
+   // Set not requested until we know otherwise.
+   //
+   this->shutdownRequested = false;
+
+   // Some common items apply to address 0 only while channel specific
+   // items apply to addresses 1 to 4. We treat all the same here.
+   //
+   for (int addr = 0; addr <= NumberChannels; addr++) {
+      DeviceData* devData = &this->deviceData [addr];
+
+      devData->channelInUse = false;
+      devData->doPumpOn = false;
+      devData->doPumpOff = false;
+      devData->doSetAutoRestartOn = false;
+      devData->doSetAutoRestartOff = false;
+      devData->doGetAutoRestartStatus = true;
+
+      devData->status = 0;
+      devData->autoRestartStatus = 0;
+
+      for (int j = 0; j < ARRAY_LENGTH (devData->ioStatus); j++) {
+         devData->ioStatus[j] = asynError;
       }
    }
 
@@ -272,7 +299,7 @@ asynStatus DriverGammaQPC::readOctet (asynUser* pasynUser,
       return asynError;
    }
 
-   DeviceData* data = &this->deviceData [addr];
+   DeviceData* devData = &this->deviceData [addr];
 
    asynStatus status = asynSuccess;        // hypothesize okay
 
@@ -284,17 +311,17 @@ asynStatus DriverGammaQPC::readOctet (asynUser* pasynUser,
 
       case Model:
          ASSERT_INITIALISED;
-         status = data->ioStatus [qualifier];
+         status = devData->ioStatus [qualifier];
          if (status == asynSuccess) {
-            *nActual = snprintf (value, maxChars, "%s", data->model);
+            *nActual = snprintf (value, maxChars, "%s", devData->model);
          }
          break;
 
       case FWVersion:
          ASSERT_INITIALISED;
-         status = data->ioStatus [qualifier];
+         status = devData->ioStatus [qualifier];
          if (status == asynSuccess) {
-            *nActual = snprintf (value, maxChars, "%s", data->fwVersion);
+            *nActual = snprintf (value, maxChars, "%s", devData->fwVersion);
          }
          break;
 
@@ -328,8 +355,8 @@ asynStatus DriverGammaQPC::writeUInt32Digital (asynUser *pasynUser, epicsUInt32 
       return asynError;
    }
 
-   DeviceData* data = &this->deviceData [addr];
-   data->channelInUse = true;
+   DeviceData* devData = &this->deviceData [addr];
+   devData->channelInUse = true;
 
    asynStatus status = asynSuccess;        // hypothesize okay
 
@@ -341,7 +368,27 @@ asynStatus DriverGammaQPC::writeUInt32Digital (asynUser *pasynUser, epicsUInt32 
          if ((value & mask) == 1) {
             // Add channel address to the basic command.
             //
-            data->doPumpOn = true;
+            devData->doPumpOn = true;
+         }
+         break;
+
+      case PumpOff:
+         // Only turn pumps off when value is (or transitions to) 1.
+         //
+         if ((value & mask) == 1) {
+            // Add channel address to the basic command.
+            //
+            devData->doPumpOff = true;
+         }
+         break;
+
+      case SetAutoRestart:
+         // The same command is used for both on and off.
+         //
+         if ((value & mask) == 1) {
+            devData->doSetAutoRestartOn = true;
+         } else {
+            devData->doSetAutoRestartOff = true;
          }
          break;
 
@@ -374,23 +421,32 @@ asynStatus DriverGammaQPC::readUInt32Digital (asynUser* pasynUser, epicsUInt32* 
       return asynError;
    }
 
-   DeviceData* data = &this->deviceData [addr];
-   data->channelInUse = true;
+   DeviceData* devData = &this->deviceData [addr];
+   devData->channelInUse = true;
 
    asynStatus status = asynSuccess;        // hypothesize okay
 
    switch (qualifier) {
 
       case PumpOn:
+      case PumpOff:
+      case SetAutoRestart:
          // ASYN reads set points on IOC start up.
          //
          *value = 0;
          break;
 
-      case Status:
-         status = data->ioStatus [qualifier];
+      case GetAutoRestart:
+         status = devData->ioStatus [qualifier];
          if (status == asynSuccess) {
-            *value = data->status & mask;
+            *value = devData->autoRestartStatus & mask;
+         }
+         break;
+
+      case Status:
+         status = devData->ioStatus [qualifier];
+         if (status == asynSuccess) {
+            *value = devData->status & mask;
          }
          break;
 
@@ -422,23 +478,23 @@ asynStatus DriverGammaQPC::readInt32 (asynUser* pasynUser, epicsInt32* value)
       return asynError;
    }
 
-   DeviceData* data = &this->deviceData [addr];
-   data->channelInUse = true;
+   DeviceData* devData = &this->deviceData [addr];
+   devData->channelInUse = true;
 
    asynStatus status = asynSuccess;        // hypothesize okay
 
    switch (qualifier) {
       case Counter:
-         status = data->ioStatus [qualifier];
+         status = devData->ioStatus [qualifier];
          if (status == asynSuccess) {
-            *value = data->counter;
+            *value = devData->counter;
          }
          break;
 
       case Suspend:
-         status = data->ioStatus [qualifier];
+         status = devData->ioStatus [qualifier];
          if (status == asynSuccess) {
-            *value = data->suspend;
+            *value = devData->suspend;
          }
          break;
 
@@ -470,30 +526,30 @@ asynStatus DriverGammaQPC::readFloat64 (asynUser* pasynUser, epicsFloat64* value
       return asynError;
    }
 
-   DeviceData* data = &this->deviceData [addr];
-   data->channelInUse = true;
+   DeviceData* devData = &this->deviceData [addr];
+   devData->channelInUse = true;
 
    asynStatus status = asynSuccess;        // hypothesize okay
 
    switch (qualifier) {
       case Pressure:
-         status = data->ioStatus [qualifier];
+         status = devData->ioStatus [qualifier];
          if (status == asynSuccess) {
-            *value = data->pressure;
+            *value = devData->pressure;
          }
          break;
 
       case Current:
-         status = data->ioStatus [qualifier];
+         status = devData->ioStatus [qualifier];
          if (status == asynSuccess) {
-            *value = data->current;
+            *value = devData->current;
          }
          break;
 
       case Voltage:
-         status = data->ioStatus [qualifier];
+         status = devData->ioStatus [qualifier];
          if (status == asynSuccess) {
-            *value = data->voltage;
+            *value = devData->voltage;
          }
          break;
 
@@ -787,6 +843,7 @@ void DriverGammaQPC::threadFunction()
    }
 
    if (this->shutdownRequested) {
+      printf("DriverGammaQPC thread %s shutdown\n", this->portName);
       return;  // Stop before we even start if needs be.
    }
 
@@ -825,16 +882,6 @@ void DriverGammaQPC::threadFunction()
 
       for (int channel = 1; channel <= NumberChannels; channel++) {
 
-         DeviceData* data = &this->deviceData [channel];
-         ResponseStatus retry;
-
-         if (!data->channelInUse) continue;
-
-         if (data->doPumpOn) {
-            this->setPumpOn (channel);
-            data->doPumpOn = false;
-         }
-
          // Sometimes the request-response appears to get out of sync,
          // i.e. we get sent the response for the previous request.
          // If the read functions think a retry is worth a go, then we do.
@@ -851,6 +898,42 @@ void DriverGammaQPC::threadFunction()
             if (this->shutdownRequested) break;           \
          }
 
+
+         DeviceData* devData = &this->deviceData [channel];
+         ResponseStatus retry;
+
+         if (!devData->channelInUse) continue;
+
+         if (devData->doPumpOn) {
+            this->setPumpOnOff (PumpOn, channel);
+            devData->doPumpOn = false;
+         }
+
+         if (devData->doPumpOff) {
+            this->setPumpOnOff (PumpOff, channel);
+            devData->doPumpOff = false;
+         }
+
+         if (devData->doSetAutoRestartOn) {
+            this->setAutoRestartOnOff (channel, true);
+            devData->doSetAutoRestartOn = false;
+            devData->doGetAutoRestartStatus = true;
+         }
+
+         if (devData->doSetAutoRestartOff) {
+            this->setAutoRestartOnOff (channel, false);
+            devData->doSetAutoRestartOff = false;
+            devData->doGetAutoRestartStatus = true;
+         }
+
+         if (devData->doGetAutoRestartStatus) {
+            retry = this->readAutoRestart (channel);
+            if (retry == rsTryAgain) {
+               SUSPEND_IO;
+               retry = this->readFloatValue (Current, channel);
+            }
+            devData->doGetAutoRestartStatus = false;
+         }
 
          retry = this->readStatus (channel);
          if (retry == rsTryAgain) {
@@ -923,9 +1006,9 @@ void DriverGammaQPC::readModel ()
    const Qualifiers qualifier = Model;
    const QualifierDefinitions* pqd = &qualifierList [qualifier];
 
-   DeviceData* data = &this->deviceData [0];
+   DeviceData* devData = &this->deviceData [0];
 
-   char responseBuffer [sizeof (data->model)];
+   char responseBuffer [sizeof (devData->model)];
    bool okay;
    int responseCode;
    asynStatus status;
@@ -938,11 +1021,11 @@ void DriverGammaQPC::readModel ()
    }
 
    if (status == asynSuccess) {
-      snprintf (data->model, sizeof (data->model), "%s", responseBuffer);
-      this->setStringParam (0, qualifier, data->model);
+      snprintf (devData->model, sizeof (devData->model), "%s", responseBuffer);
+      this->setStringParam (0, qualifier, devData->model);
    }
 
-   data->ioStatus [qualifier] = status;
+   devData->ioStatus [qualifier] = status;
    this->setParamStatus (0, qualifier, status);
 }
 
@@ -956,7 +1039,7 @@ void DriverGammaQPC::readFwVersion ()
    const Qualifiers qualifier = FWVersion;
    const QualifierDefinitions* pqd = &qualifierList [qualifier];
 
-   DeviceData* data = &this->deviceData [0];
+   DeviceData* devData = &this->deviceData [0];
 
    char responseBuffer [RES_BUF_SIZE];
    bool okay;
@@ -975,26 +1058,25 @@ void DriverGammaQPC::readFwVersion ()
       //
       char* search = strstr (responseBuffer, prefix);
       if (search != NULL) {
-         snprintf (data->fwVersion, sizeof (data->fwVersion), "%s", search + prefixlen);
-         this->setStringParam (0, qualifier, data->fwVersion);
+         snprintf (devData->fwVersion, sizeof (devData->fwVersion), "%s", search + prefixlen);
+         this->setStringParam (0, qualifier, devData->fwVersion);
       } else {
          status = asynError;
       }
    }
 
-   data->ioStatus [qualifier] = status;
+   devData->ioStatus [qualifier] = status;
    this->setParamStatus (0, qualifier, status);
 }
 
 
 //------------------------------------------------------------------------------
 //
-void DriverGammaQPC::setPumpOn (const int addr)
+void DriverGammaQPC::setPumpOnOff (const Qualifiers qualifier, const int addr)
 {
-   const Qualifiers qualifier = PumpOn;
-   const QualifierDefinitions* pqd = &qualifierList [Status];
+   const QualifierDefinitions* pqd = &qualifierList [qualifier];
 
-   DeviceData* data = &this->deviceData [addr];
+   DeviceData* devData = &this->deviceData [addr];
 
    char command [CMD_BUF_SIZE];
    char responseBuffer [RES_BUF_SIZE];
@@ -1011,7 +1093,35 @@ void DriverGammaQPC::setPumpOn (const int addr)
    status = this->readFromDevice (command, true, sizeof (responseBuffer),
                                   responseBuffer, okay, responseCode);
 
-   data->ioStatus [qualifier] = status;
+   devData->ioStatus [qualifier] = status;
+}
+
+//------------------------------------------------------------------------------
+//
+void DriverGammaQPC::setAutoRestartOnOff (const int addr, const bool toOn)
+{
+   const Qualifiers qualifier = SetAutoRestart;
+   const QualifierDefinitions* pqd = &qualifierList [qualifier];
+   const char x = toOn ? 'Y' : 'N';
+
+   DeviceData* devData = &this->deviceData [addr];
+
+   char command [CMD_BUF_SIZE];
+   char responseBuffer [RES_BUF_SIZE];
+   bool okay;
+   int responseCode;
+   asynStatus status;
+
+   // Add channel address and on/off to the basic command.
+   //
+   snprintf (command, sizeof (command), pqd->command, addr, x);
+
+   // Send command request to device, read the response.
+   //
+   status = this->readFromDevice (command, true, sizeof (responseBuffer),
+                                  responseBuffer, okay, responseCode);
+
+   devData->ioStatus [qualifier] = status;
 }
 
 //------------------------------------------------------------------------------
@@ -1020,9 +1130,9 @@ DriverGammaQPC::ResponseStatus
 DriverGammaQPC::readStatus (const int addr)
 {
    const Qualifiers qualifier = Status;
-   const QualifierDefinitions* pqd = &qualifierList [Status];
+   const QualifierDefinitions* pqd = &qualifierList [qualifier];
 
-   DeviceData* data = &this->deviceData [addr];
+   DeviceData* devData = &this->deviceData [addr];
 
    ResponseStatus result = rsFail;
    char command [CMD_BUF_SIZE];
@@ -1075,10 +1185,79 @@ DriverGammaQPC::readStatus (const int addr)
       }
    }
 
-   data->status = value;
-   this->setUIntDigitalParam (addr, qualifier, data->status, 0x0F);
+   devData->status = value;
+   this->setUIntDigitalParam (addr, qualifier, devData->status, 0x0F);
 
-   data->ioStatus [qualifier] = status;
+   devData->ioStatus [qualifier] = status;
+   this->setParamStatus (addr, qualifier, status);
+
+   return result;
+}
+
+//------------------------------------------------------------------------------
+//
+DriverGammaQPC::ResponseStatus
+DriverGammaQPC::readAutoRestart (const int addr)
+{
+   const Qualifiers qualifier = GetAutoRestart;
+   const QualifierDefinitions* pqd = &qualifierList [qualifier];
+
+   DeviceData* devData = &this->deviceData [addr];
+
+   ResponseStatus result = rsFail;
+   char command [CMD_BUF_SIZE];
+   char responseBuffer [RES_BUF_SIZE];
+   bool okay;
+   int responseCode;
+   asynStatus status;
+   epicsUInt32 value = UNKNOWN_STATUS;
+
+   // Add channel address to the basic command.
+   //
+   snprintf (command, sizeof (command), pqd->command, addr);
+
+   // Send command request to device, read the response.
+   //
+   status = this->readFromDevice (command, true, sizeof (responseBuffer),
+                                  responseBuffer, okay, responseCode);
+
+   if (!okay) {
+      status = asynError;
+   }
+
+   if (status == asynSuccess) {
+      char readValue [RES_BUF_SIZE];
+
+      // Empty readValue before calling sscanf - no trailing 0 appended.
+      //
+      for (int j = 0; j < ARRAY_LENGTH (readValue); j++) readValue [j] = 0;
+      int n = sscanf (responseBuffer, pqd->pattern, &readValue);
+
+      // We are expecting 1 string value: "YES" or "NO"
+      //
+      if (n == 1) {
+         // We have a status string - to a look up to see if it is one we know about.
+         //
+         n = DriverGammaQPC::indexOfItem (readValue, autoRestartStatusList);
+         if (n >= 0) {
+            value = n;
+            result = rsOkay;
+         } else {
+            this->logError (qualifier, addr, command, responseBuffer);
+            status = asynError;
+            result = rsTryAgain;
+         }
+      } else {
+         this->logError (qualifier, addr, command, responseBuffer);
+         status = asynError;
+         result = rsTryAgain;
+      }
+   }
+
+   devData->autoRestartStatus = value;
+   this->setUIntDigitalParam (addr, qualifier, devData->status, 0x0F);
+
+   devData->ioStatus [qualifier] = status;
    this->setParamStatus (addr, qualifier, status);
 
    return result;
@@ -1090,7 +1269,7 @@ DriverGammaQPC::ResponseStatus
 DriverGammaQPC::readFloatValue (const Qualifiers qualifier, const int addr)
 {
    const QualifierDefinitions* pqd = &qualifierList [qualifier];
-   DeviceData* data = &this->deviceData [addr];
+   DeviceData* devData = &this->deviceData [addr];
 
    ResponseStatus result = rsFail;
    char command [CMD_BUF_SIZE];
@@ -1122,7 +1301,8 @@ DriverGammaQPC::readFloatValue (const Qualifiers qualifier, const int addr)
       // Form the modified response with " 1729" appended.
       //
       char modifiedResponse [RES_BUF_SIZE + 6];  // +6 makes warning go away
-      snprintf (modifiedResponse, sizeof (modifiedResponse), "%s %d", responseBuffer, hardyRamanujan);
+      snprintf (modifiedResponse, sizeof (modifiedResponse), "%s %d",
+                responseBuffer, hardyRamanujan);
 
       double readValue = 0.0;
       int checkValue = -1;
@@ -1140,18 +1320,18 @@ DriverGammaQPC::readFloatValue (const Qualifiers qualifier, const int addr)
             // even if the value is the same. Tickle the value to mitigate this
             // apsect of the port driver. We only worry about this for the pressure.
             //
-            if (data->pressure == readValue) {
+            if (devData->pressure == readValue) {
                readValue = readValue * 1.000000000001;
             }
-            data->pressure = readValue;
+            devData->pressure = readValue;
 
          } else if (qualifier == Current) {
             readValue = readValue * 1.0e+6;  // Amps to uA
-            data->current = readValue;
+            devData->current = readValue;
 
          } else if (qualifier == Voltage) {
             readValue = readValue * 1.0e-3;  // Volts to kV
-            data->voltage = readValue;
+            devData->voltage = readValue;
          }
 
          this->setDoubleParam (addr, qualifier, readValue);
@@ -1164,12 +1344,11 @@ DriverGammaQPC::readFloatValue (const Qualifiers qualifier, const int addr)
       }
    }
 
-   data->ioStatus [qualifier] = status;
+   devData->ioStatus [qualifier] = status;
    this->setParamStatus (addr, qualifier, status);
 
    return result;
 }
-
 
 //------------------------------------------------------------------------------
 //
@@ -1177,7 +1356,6 @@ void DriverGammaQPC::shutdown()
 {
    this->shutdownRequested = true;
 }
-
 
 //------------------------------------------------------------------------------
 // static
@@ -1264,7 +1442,10 @@ bool DriverGammaQPC::addressIsValid (const Qualifiers qualfier, const int addr)
       case Current:
       case Voltage:
       case PumpOn:
-         result = (addr >= 1) && (addr <= NumberChannels);
+      case PumpOff:
+      case SetAutoRestart:
+      case GetAutoRestart:
+          result = (addr >= 1) && (addr <= NumberChannels);
          break;
 
       default:
