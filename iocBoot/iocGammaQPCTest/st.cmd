@@ -21,7 +21,7 @@ GammaQPCTest_registerRecordDeviceDriver(pdbbase)
 # Fire up the IP Asyn driver and connect to device
 # 1. Asyn port name
 # 2. name/ip addr and port  (latter is 23 for network connection)
-# 3. mode: 0 - network, 1 - serial via moxa, 2 predefined network
+# 3. mode: 0 - network, 1 - serial via moxa.
 # 4. address: - only applies to serial. By convension is 5.
 #
 GammaQPCConfigure ("QPC02", "MAXWELL:4005", 0, 0)
